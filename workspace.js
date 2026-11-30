@@ -147,12 +147,13 @@
 
     function paintThumbnails() {
       thumbFrame = 0;
+      const started = performance.now();
       let painted = 0;
       for (const canvas of thumbQueue) {
         thumbQueue.delete(canvas);
         if (!hasSample || !canvas.isConnected || canvas.closest("[hidden]")) continue;
         thumbnail(canvas);
-        if (++painted === 3) break;
+        if (++painted === 3 || performance.now() - started > 6) break;
       }
       if (thumbQueue.size) thumbFrame = requestAnimationFrame(paintThumbnails);
     }
@@ -196,18 +197,21 @@
         ? card.dataset.effect === candidate.key : card.dataset.template === candidate.key);
     }
 
+    let lastCardState;
     function syncCards() {
       const previewed = visibleTrial();
       const selectedType = focusedLayer(committed)?.type;
-      for (const card of catalog.querySelectorAll("[data-effect]")) {
-        card.setAttribute("aria-pressed", String(Boolean(compareCard(draft, card))));
-        card.dataset.trial = String(Boolean(compareCard(previewed, card)));
-        card.dataset.applied = String(card.dataset.effect === selectedType);
-      }
-      for (const card of rail.querySelectorAll("[data-template]")) {
-        card.setAttribute("aria-pressed", String(Boolean(compareCard(draft, card))));
-        card.dataset.trial = String(Boolean(compareCard(previewed, card)));
-        card.dataset.applied = String(card.dataset.template === committed.templateId);
+      // Parameter drags can produce many frames with the same card selection.
+      const state = [draft?.kind, draft?.key, previewed?.kind, previewed?.key, selectedType, committed.templateId];
+      if (lastCardState && state.every((value, i) => value === lastCardState[i])) return;
+      lastCardState = state;
+      for (const card of [...catalogCards, ...rail.children]) {
+        const pressed = String(Boolean(compareCard(draft, card)));
+        const trial = String(Boolean(compareCard(previewed, card)));
+        const applied = String(card.dataset.effect ? card.dataset.effect === selectedType : card.dataset.template === committed.templateId);
+        if (card.getAttribute("aria-pressed") !== pressed) card.setAttribute("aria-pressed", pressed);
+        if (card.dataset.trial !== trial) card.dataset.trial = trial;
+        if (card.dataset.applied !== applied) card.dataset.applied = applied;
       }
     }
 
@@ -548,6 +552,7 @@
     }
 
     function drawRail() {
+      lastCardState = undefined;
       const position = rail.scrollLeft;
       rail.replaceChildren(...templates().map(look =>
         makeCard({kind: "template", key: look.id, look})));
@@ -662,7 +667,8 @@
       for (const [id, direction] of [[prev,-1],[next,1]]) {
         byId(id)?.addEventListener("click", () => {
           if (strip === catalog) pauseLayoutHover();
-          strip.scrollBy({left: direction * strip.clientWidth * .8, behavior: "smooth"});
+          const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+          strip.scrollBy({left: direction * strip.clientWidth * .8, behavior});
         });
       }
       strip.addEventListener("scroll", controls, {passive: true});

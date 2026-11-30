@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const {rows,summary,source,localVersion,online,defaultVersion,coverage}=window.comparisonData;
+  const {rows,summary,source,localVersion,online,defaultVersion}=window.comparisonData;
   const byId=id=>document.getElementById(id);
   const list=byId('effectList');
   const sides=byId('sides');
@@ -114,6 +114,7 @@
       return item;
     });
     list.replaceChildren(...(buttons.length?buttons:[node('p','没有符合条件的效果。')]));
+    window.TonepressSurfaces?.updateRail(byId('effectRail'));
   }
   function versionFor(row) {
     const tried=chosenVersions.get(row.id);
@@ -314,6 +315,7 @@
     const play=button(l('同步播放','Play together'),()=>running?pause():start());
     play.className='primary';
     const reset=button(l('从开头','Restart'),()=>seek(looping?bounds.start:sync.start));
+    reset.className='restart';
     const range=node('input');
     range.type='range'; range.min=sync.start; range.max=sync.end; range.step='any';
     range.setAttribute('aria-label',l('共享源视频进度','Shared source-video position'));
@@ -586,21 +588,22 @@
 
   function paintOnlineLanguage() {
     document.documentElement.lang=language==='zh'?'zh-CN':language;
-    document.title=l('Mosh-Pro / 印相室三项视频对照','Mosh-Pro / Tonepress video comparison');
-    document.querySelector('.intro h1').textContent=document.title;
-    document.querySelector('.guide').textContent=l('官方效果手册 ↗','Official effect guide ↗');
+    const title=l('动态对照','Motion comparison','動画比較','동영상 비교');
+    document.title=`${title} · Tonepress`;
+    document.querySelector('.intro h1').textContent=title;
+    document.querySelector('.guide').textContent=l('官方手册 ↗','Official guide ↗','公式ガイド ↗','공식 안내 ↗');
     document.querySelector('.head-links').setAttribute('aria-label',l('相关页面','Related pages'));
+    document.querySelector('.index').setAttribute('aria-label',l('对照效果','Compared effects','比較するエフェクト','비교 효과'));
+    document.querySelector('.media-tabs').setAttribute('aria-label',l('对照视图','Comparison view','比較表示','비교 보기'));
     document.querySelector('#versionSwitch span').textContent=l('印相室版本','Tonepress version');
-    byId('catalogLink').textContent=l('74 项逐个看','Browse all 74 effects');
+    byId('catalogLink').textContent=l('74 项效果','74 effects','74 エフェクト','효과 74개');
     byId('reportLanguage').setAttribute('aria-label',l('语言','Language'));
     byId('reportLanguage').value=language;
-    const updates=coverage.v14?l('Data Mosh 新增 v14 成片','Data Mosh adds a v14 export',
-      'Data Mosh に v14 の書き出し動画を追加','Data Mosh에 v14 내보내기 영상 추가'):null;
     const intro=l(`同一测试视频 · ${summary.originalClips} 项原版访客录屏`,
       `One source video · ${summary.originalClips} Mosh-Pro visitor recordings`,
       `同一素材 · Mosh-Pro ゲスト録画 ${summary.originalClips} 本`,
       `동일 소스 · Mosh-Pro 게스트 녹화 ${summary.originalClips}개`);
-    byId('summary').textContent=[intro,updates].filter(Boolean).join(' · ');
+    byId('summary').textContent=intro;
     byId('onlineNotes').textContent=l('原版为访客界面实录，全幅源画面和完整界面均保留水印。原版导出需登录。两侧按确认的源时间同步，录屏可能跳过源帧。',
       'Mosh-Pro is a visitor preview recording. The full picture and full interface retain its watermark. Export requires sign-in. Both sides sync to verified source times. The recording may skip source frames.',
       'Mosh-Pro はゲスト画面の録画です。素材全体と操作画面全体の表示には透かしが残ります。書き出しにはログインが必要です。両側は確認済みの素材時刻で同期し、録画は一部のフレームを飛ばす場合があります。',
@@ -614,6 +617,8 @@
       '. The test video adds camera motion and a synthetic sound track. Effects are applied to the output.');
   }
   if(online) {
+    document.documentElement.dataset.compareMode='online';
+    byId('effectRail').classList.add('glass-tools','pill-rail');
     paintOnlineLanguage();
     document.querySelector('.filters').hidden=true;
     byId('catalogLink').hidden=false;
@@ -655,4 +660,5 @@
     else player?.close();
   });
   select(current);
+  if(online) window.TonepressSurfaces?.mountRail(byId('effectRail'),'.effect-button[aria-current="true"]');
 })();

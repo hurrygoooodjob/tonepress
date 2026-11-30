@@ -17,22 +17,32 @@
     const power = document.getElementById('enterStudio');
     const home = document.getElementById('returnToCover');
     const theme = document.querySelector('meta[name="theme-color"]');
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let active;
+    let arrival;
 
     function show(view, file, focus) {
       if (active === view) {
         if (file) enter(file);
         return;
       }
+      const revealed = Boolean(active);
       if (active === 'studio') leave();
+      arrival?.cancel();
       active = view;
       const editing = view === 'studio';
       root.dataset.view = view;
       cover.hidden = editing;
       studio.hidden = !editing;
-      theme.content = editing ? '#0b0d09' : '#e8eade';
+      if (theme) theme.content = editing ? '#0b0d09' : '#101814';
       if (editing) enter(file);
       if (focus) (editing ? home : power).focus({preventScroll:true});
+      if (revealed && !reduceMotion.matches) {
+        const surface = editing ? studio : cover;
+        arrival = surface.animate?.([{opacity:.72}, {opacity:1}], {
+          duration: 190, easing: 'cubic-bezier(.22,.72,.26,1)'
+        });
+      }
     }
 
     function navigate(view, file = null) {
@@ -59,6 +69,7 @@
     const restore = () => show(viewFromURL(), null, true);
     window.addEventListener('popstate', restore);
     window.addEventListener('hashchange', restore);
+    reduceMotion.addEventListener('change', () => { if (reduceMotion.matches) arrival?.cancel(); });
     show(viewFromURL(), null, false);
     return {openFile: file => navigate('studio', file)};
   }

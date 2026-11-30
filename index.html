@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#e8eade">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101814">
 <script src="ui-i18n.js"></script>
 <script src="catalog-i18n.js"></script>
 <script src="mosh-motion-i18n.js"></script>
@@ -20,12 +20,13 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="terminal.css">
 <link rel="stylesheet" href="landing.css">
+<link rel="stylesheet" href="studio-motion.css">
 </head>
 <body>
 <section id="cover" aria-labelledby="cover-title">
   <header class="cover-header">
     <div class="cover-brand" lang="en"><span class="cover-mark" aria-hidden="true"></span>Tonepress</div>
-    <label class="cover-language">
+    <label class="cover-language cover-glass">
       <svg aria-hidden="true" class="cover-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
       <select id="coverLanguage" data-language-picker aria-label="界面语言">
         <option value="en" lang="en" selected>English</option><option value="ja" lang="ja">日本語</option><option value="zh" lang="zh">中文</option><option value="ko" lang="ko">한국어</option>
@@ -35,32 +36,31 @@
   </header>
   <div class="cover-composition">
     <div class="cover-intro">
-      <p class="cover-medium"><span class="cover-medium-line" aria-hidden="true"></span>照片 / 视频风格处理</p>
-      <h1 id="cover-title"><span>影像</span><span>工作室<i aria-hidden="true">.</i></span></h1>
-      <p class="cover-description">从保留原色的细网点开始，在自己的素材上试试全部效果。</p>
-      <div class="cover-actions">
-        <button id="enterStudio" type="button"><span>进入工作台</span><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-        <button id="coverImport" type="button"><svg class="ic" aria-hidden="true"><use href="#i-import"/></svg><span>直接导入</span></button>
-      </div>
+      <h1 id="cover-title"><span>照片与视频</span> <span>创意效果</span><i aria-hidden="true">.</i></h1>
+      <p class="cover-description">为自己的照片和视频加上胶片、印刷与动态效果。</p>
     </div>
     <div class="cover-exhibit">
-      <div id="coverModel" tabindex="0" role="group" aria-label="可旋转的三维显像管显示器" aria-describedby="modelHint">
+      <div id="coverModel" tabindex="-1" role="group" aria-label="可旋转的三维显像管显示器" aria-describedby="modelHint">
         <img id="crtPoster" alt="" src="assets/crt-poster.webp" width="1350" height="1000" draggable="false">
         <canvas id="crtModelCanvas" aria-hidden="true"></canvas>
       </div>
-    </div>
-  </div>
-  <footer class="cover-footer">
-    <p class="cover-local"><i aria-hidden="true"></i>本地处理</p>
-    <div id="modelToolbar" hidden>
-      <span id="modelHint">拖动旋转</span>
-      <div class="cover-orbit-actions">
-        <button id="modelLeft" type="button" aria-label="向左旋转" title="向左旋转"><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-        <button id="modelRight" type="button" aria-label="向右旋转" title="向右旋转"><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-        <button id="modelReset" type="button" aria-label="恢复初始视角" title="恢复初始视角" disabled><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg></button>
+      <div id="modelToolbar" hidden>
+        <span id="modelHint">拖动旋转</span>
+        <div class="cover-orbit-actions cover-glass" role="group" aria-label="模型视角">
+          <button id="modelLeft" type="button" aria-label="向左旋转" title="向左旋转"><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <button id="modelRight" type="button" aria-label="向右旋转" title="向右旋转"><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <button id="modelReset" type="button" aria-label="恢复初始视角" title="恢复初始视角" disabled><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg></button>
+        </div>
       </div>
     </div>
-  </footer>
+    <div class="cover-access">
+      <div class="cover-actions">
+        <button id="enterStudio" type="button"><span>打开工作台</span><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <button id="coverImport" class="cover-glass" type="button"><svg class="ic" aria-hidden="true"><use href="#i-import"/></svg><span>导入媒体</span></button>
+      </div>
+      <p class="cover-local"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V8a3 3 0 0 1 6 0v2"/></svg>本地处理</p>
+    </div>
+  </div>
 </section>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/></symbol>
@@ -93,7 +93,7 @@
       <button class="bare import" id="importBtn" type="button"><svg class="ic"><use href="#i-import"/></svg><span>导入素材</span></button>
       <input hidden type="file" id="file" accept="image/*,video/*,.mov,.m4v,.webm,.avif,.heic,.heif" aria-label="导入照片或视频">
       <div class="export-split">
-        <button class="export primary-export" id="exportBtn" type="button" disabled><svg class="ic"><use href="#i-export"/></svg><span id="exportLabel">导出照片</span></button>
+        <button class="export primary-export" id="exportBtn" type="button" disabled><svg class="ic"><use href="#i-export"/></svg><span id="exportLabel">导出照片</span><span class="compact-export" aria-hidden="true">导出</span></button>
         <details id="exportMenu" class="export-menu">
           <summary aria-label="更多导出选项" title="更多导出选项"><svg class="ic"><use href="#i-chevron"/></svg></summary>
           <div class="export-pop">
@@ -103,12 +103,15 @@
           </div>
         </details>
       </div>
-      <select id="studioLanguage" class="locale-picker" data-language-picker aria-label="界面语言">
-        <option value="en" lang="en" selected>English</option>
-        <option value="ja" lang="ja">日本語</option>
-        <option value="zh" lang="zh">中文</option>
-        <option value="ko" lang="ko">한국어</option>
-      </select>
+      <label class="studio-locale">
+        <svg class="ic locale-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.6 12h16.8M12 3.5c2.9 2.6 3.5 5.2 3.5 8.5s-.6 5.9-3.5 8.5c-2.9-2.6-3.5-5.2-3.5-8.5s.6-5.9 3.5-8.5Z"/></svg>
+        <select id="studioLanguage" class="locale-picker" data-language-picker aria-label="界面语言">
+          <option value="en" lang="en" selected>English</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="zh" lang="zh">中文</option>
+          <option value="ko" lang="ko">한국어</option>
+        </select>
+      </label>
     </div>
   </header>
 
@@ -201,6 +204,11 @@
       </aside>
     </div>
 
+    <div class="studio-tabs" role="group" aria-label="工作台分区">
+      <button id="studioEffects" type="button" aria-pressed="true" aria-controls="effectsDialog"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span>效果试选</span></button>
+      <button id="studioControls" type="button" aria-pressed="false" aria-controls="inspector"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h5m4 0h5M5 17h9m4 0h1"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg><span>参数调整</span></button>
+    </div>
+
     <section id="effectsDialog" class="trial-dock" aria-labelledby="effectsHeading">
       <div class="dock-tools">
         <div class="dock-heading">
@@ -224,14 +232,14 @@
         <div id="catalog" class="catalog" role="group" aria-label="可试看的效果"></div>
         <p id="emptyResults" hidden>没有匹配的效果，可更换关键词或分类。</p>
       </div>
-      <div class="trial-actions">
-        <span id="trialStatus" role="status"></span>
-        <button id="applyTrial" type="button" disabled>应用试样</button>
-        <button id="cancelTrial" type="button" disabled>取消</button>
-        <button id="undoEdit" type="button" title="撤销编辑" disabled><svg class="ic"><use href="#i-reset"/></svg><span>撤销</span></button>
-      </div>
       <button id="closeEffects" type="button" hidden>关闭效果库</button>
     </section>
+    <div class="trial-actions">
+      <span id="trialStatus" role="status"></span>
+      <button id="applyTrial" type="button" disabled>应用试样</button>
+      <button id="cancelTrial" type="button" disabled>取消</button>
+      <button id="undoEdit" type="button" title="撤销编辑" disabled><svg class="ic"><use href="#i-reset"/></svg><span>撤销</span></button>
+    </div>
   </main>
 
   <footer class="credits">
@@ -277,5 +285,6 @@
 <script src="crt-model.js"></script>
 <script src="crt-view.js"></script>
 <script src="app.js"></script>
+<script src="studio-interactions.js"></script>
 </body></html>
 

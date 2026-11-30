@@ -1,5 +1,12 @@
 // Interface copy. Each row contains English, Japanese and Korean. The key is the Chinese translation.
 window.TonepressUIStrings = {
+  "导出": ["Export", "書き出し", "내보내기"],
+  "照片与视频": ["Photo & video", "写真・動画", "사진과 영상"],
+  "创意效果": ["effects", "エフェクト", "효과"],
+  "为自己的照片和视频加上胶片、印刷与动态效果。": ["Apply film, print, and motion effects to your own media.", "写真や動画にフィルム、印刷、モーションの効果を加えられます。", "내 사진과 영상에 필름, 인쇄 및 모션 효과를 적용하세요."],
+  "打开工作台": ["Open studio", "スタジオを開く", "스튜디오 열기"],
+  "导入媒体": ["Import media", "素材を読み込む", "미디어 가져오기"],
+  "模型视角": ["Monitor angle", "モニターの角度", "모니터 시점"],
   "影像": ["Image", "画像", "이미지"],
   "工作室": ["Studio", "スタジオ", "스튜디오"],
   "从保留原色的细网点开始，在自己的素材上试试全部效果。": ["Start with a fine, true-color halftone. Try the full effect library on your own photos and video.", "原色を生かした繊細な網点から。自分の写真や動画ですべてのエフェクトを試せます。", "원색을 살린 섬세한 망점부터 시작하세요. 내 사진과 영상에 모든 효과를 적용해 볼 수 있습니다."],
@@ -56,6 +63,9 @@ window.TonepressUIStrings = {
   "取消导出": ["Cancel export","書き出しを中止","내보내기 취소"],
   "当前效果与配方": ["Current effect and recipe","現在のエフェクトとレシピ","현재 효과 및 레시피"],
   "效果参数": ["Effect controls","エフェクト設定","효과 설정"],
+  "工作台分区": ["Studio sections","スタジオの表示切り替え","스튜디오 섹션"],
+  "效果试选": ["Effects","エフェクト","효과"],
+  "参数调整": ["Adjust","調整","조정"],
   "当前显示原片。可在试样带选择效果。": ["Showing the original. Select an effect below to try it.","オリジナルを表示中です。下の一覧からエフェクトを選べます。","원본을 표시하고 있습니다. 아래에서 효과를 선택하세요."],
   "当前效果参数": ["Current effect controls","選択中のエフェクト設定","현재 효과 설정"],
   "效果强度": ["Intensity","強度","강도"],

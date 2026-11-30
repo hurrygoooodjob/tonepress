@@ -3,6 +3,9 @@
 
   const initial = {yaw: 38, pitch: 16};
   const dragThreshold = 7;
+  const orbitDuration = 180;
+  const wrapYaw = value => ((value + 180) % 360 + 360) % 360 - 180;
+  const clampPitch = value => Math.max(-55, Math.min(65, value));
 
   function connect() {
     const model = document.getElementById('coverModel');
@@ -15,6 +18,7 @@
     const left = document.getElementById('modelLeft');
     const right = document.getElementById('modelRight');
     const reset = document.getElementById('modelReset');
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
     let yaw = initial.yaw;
     let pitch = initial.pitch;
@@ -22,6 +26,7 @@
     let renderer = null;
     let unavailable = false;
     let pendingFrame = 0;
+    let orbit = null;
 
     function ready() {
       return model.dataset.renderer === 'webgl';
@@ -59,8 +64,17 @@
       previous?.destroy();
     }
 
-    function draw() {
+    function draw(now) {
       pendingFrame = 0;
+      if (orbit) {
+        const progress = Math.max(0, Math.min(1, (now - orbit.start) / orbitDuration));
+        const ease = 1 - Math.pow(1 - progress, 3);
+        yaw = wrapYaw(orbit.fromYaw + orbit.turn * ease);
+        pitch = orbit.fromPitch + (orbit.pitch - orbit.fromPitch) * ease;
+        if (progress < 1) queueDraw();
+        else orbit = null;
+        updateControls();
+      }
       if (unavailable || !model.clientWidth || !model.clientHeight) return;
       try {
         renderer ??= window.TonepressCRT?.create(canvas) ?? null;
@@ -84,13 +98,33 @@
     }
 
     function orient(nextYaw, nextPitch) {
-      const wrapped = ((nextYaw + 180) % 360 + 360) % 360 - 180;
-      const clamped = Math.max(-55, Math.min(65, nextPitch));
+      orbit = null;
+      const wrapped = wrapYaw(nextYaw);
+      const clamped = clampPitch(nextPitch);
       if (wrapped === yaw && clamped === pitch) return;
       yaw = wrapped;
       pitch = clamped;
       updateControls();
       queueDraw();
+    }
+
+    function turnTo(nextYaw, nextPitch) {
+      const targetYaw = wrapYaw(nextYaw);
+      const targetPitch = clampPitch(nextPitch);
+      if (reduceMotion.matches || !ready() || (targetYaw === yaw && targetPitch === pitch)) {
+        orient(targetYaw, targetPitch);
+        return;
+      }
+      orbit = {
+        fromYaw: yaw, fromPitch: pitch, turn: wrapYaw(targetYaw - yaw),
+        yaw: targetYaw, pitch: targetPitch, start: performance.now()
+      };
+      if (reset) reset.disabled = false;
+      queueDraw();
+    }
+
+    function turnBy(yawStep, pitchStep) {
+      turnTo((orbit?.yaw ?? yaw) + yawStep, (orbit?.pitch ?? pitch) + pitchStep);
     }
 
     function openStudio() {
@@ -108,6 +142,7 @@
 
     model.addEventListener('pointerdown', event => {
       if (!ready() || gesture || !event.isPrimary || event.button !== 0) return;
+      orbit = null;
       gesture = {
         id: event.pointerId,
         x: event.clientX,
@@ -157,20 +192,23 @@
     model.addEventListener('keydown', event => {
       if (!ready() || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       switch (event.key) {
-        case 'ArrowLeft': orient(yaw - 15, pitch); break;
-        case 'ArrowRight': orient(yaw + 15, pitch); break;
-        case 'ArrowUp': orient(yaw, pitch + 8); break;
-        case 'ArrowDown': orient(yaw, pitch - 8); break;
-        case 'Home': orient(initial.yaw, initial.pitch); break;
+        case 'ArrowLeft': turnBy(-15, 0); break;
+        case 'ArrowRight': turnBy(15, 0); break;
+        case 'ArrowUp': turnBy(0, 8); break;
+        case 'ArrowDown': turnBy(0, -8); break;
+        case 'Home': turnTo(initial.yaw, initial.pitch); break;
         case 'Enter': if (!event.repeat) openStudio(); break;
         default: return;
       }
       event.preventDefault();
     });
 
-    left?.addEventListener('click', () => orient(yaw - 15, pitch));
-    right?.addEventListener('click', () => orient(yaw + 15, pitch));
-    reset?.addEventListener('click', () => orient(initial.yaw, initial.pitch));
+    left?.addEventListener('click', () => turnBy(-15, 0));
+    right?.addEventListener('click', () => turnBy(15, 0));
+    reset?.addEventListener('click', () => turnTo(initial.yaw, initial.pitch));
+    reduceMotion.addEventListener('change', () => {
+      if (reduceMotion.matches && orbit) orient(orbit.yaw, orbit.pitch);
+    });
     document.addEventListener('tonepress:language', updateControls);
     poster.addEventListener('load', () => { if (unavailable) showPoster(); });
 

@@ -1,0 +1,76 @@
+/* A single moving selection connects the two states of each control. */
+.shell :is(button, summary, input, select) { -webkit-tap-highlight-color: rgba(151, 223, 179, .12); }
+.shell :is(.catalog-mode, .studio-tabs) > button { -webkit-tap-highlight-color: transparent; }
+.shell :is(.catalog-mode, .studio-tabs) {
+  --segment-inset: 3px;
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  padding: var(--segment-inset);
+}
+.shell .catalog-mode { display: grid; }
+.shell :is(.catalog-mode, .studio-tabs)::before {
+  content: "";
+  position: absolute;
+  inset: var(--segment-inset) auto var(--segment-inset) var(--segment-inset);
+  width: calc(50% - var(--segment-inset));
+  border-radius: inherit;
+  background: #37453e;
+  box-shadow: inset 0 1px 0 #ffffff21, 0 1px 3px #0005;
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(.22,.8,.24,1);
+}
+.shell :is(.catalog-mode, .studio-tabs):has(> button:nth-child(2)[aria-pressed=true])::before {
+  transform: translateX(100%);
+}
+.shell :is(.catalog-mode, .studio-tabs) > button {
+  position: relative;
+  z-index: 1;
+}
+.shell :is(.catalog-mode, .studio-tabs) > button[aria-pressed=true] {
+  background: transparent;
+  box-shadow: none;
+}
+.shell .export-pop { transform-origin: top right; }
+.compact-export { display: none; }
+@media (min-width: 346px) and (max-width: 760px) {
+  .primary-export[data-pending] .compact-export { display: inline; }
+  .primary-export[data-pending] #exportLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@keyframes studio-pop {
+  from { opacity: 0; transform: translateY(-3px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes studio-sheet {
+  from { opacity: .45; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell .export-menu[open] .export-pop { animation: studio-pop 160ms ease-out; }
+  #saveDialog[open], .shell .trial-dock.is-expanded .dock-strip {
+    animation: studio-sheet 200ms cubic-bezier(.2,.75,.25,1);
+  }
+  .shell :is(.topbar button, .viewer-tools button, .trial-actions button, .all-effects):active:not(:disabled) {
+    scale: .97;
+  }
+  .shell .track::-webkit-slider-thumb { transition: transform 130ms ease-out; }
+  .shell .track:active::-webkit-slider-thumb { transform: scale(1.13); }
+  .shell .track::-moz-range-thumb { transition: transform 130ms ease-out; }
+  .shell .track:active::-moz-range-thumb { transform: scale(1.13); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell :is(.catalog-mode, .studio-tabs)::before { transition: none !important; }
+}
+@media (forced-colors: active) {
+  .shell :is(.catalog-mode, .studio-tabs) > button[aria-pressed=true] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}

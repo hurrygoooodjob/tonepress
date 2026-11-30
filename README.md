@@ -6,6 +6,8 @@ Tonepress is a browser studio for photo and video effects. It opens with a rotat
 
 The interface and effect search are available in English, 日本語, 简体中文, and 한국어. The browser remembers your language and custom presets.
 
+On a phone, keep the photo or video in view and switch between **Effects** and **Adjust** beneath it. Open **All effects** for the full gallery. Tap different swatches to audition them, then apply your choice or cancel to return to the previous settings. On a wide screen the preview, adjustments, and effects are visible together. The interface follows the device’s reduced motion and reduced transparency preferences where supported.
+
 ## Mosh-Pro collection
 
 The collection includes independently implemented counterparts to all 74 effects in the public Mosh-Pro guide. It combines 66 additions with eight existing Tonepress effects. Choose **Mosh-Pro** in the bottom strip to browse the 13 categories. Try Luma Mesh on a still, or play a video through Data Mosh, Feedback or Slit Scan. Audition several effects before applying one. Cancel returns to the applied parameters and video position.

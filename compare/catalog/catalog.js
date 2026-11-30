@@ -1,16 +1,35 @@
 (() => {
   'use strict';
   const dict={
-    en:{play:'Motion comparisons',photo:'Photo',edit:'Try this effect ↗',official:'Open original studio ↗',still:'Same photograph',reference:'Visitor preview',output:'Rendered frame',loading:'Loading comparison…',fail:'Could not open this comparison.',stillNote:'Both sides use the same harbor photograph. Mosh-Pro was captured in its visitor preview with its watermark. Transparent areas are shown on black.',videoNote:'Both sides use the same 4-second clip. The left time is the original studio playhead observed at capture. Screen updates can differ from this clock. The right time is the decoded Tonepress frame.'},
+    en:{play:'Compare videos',photo:'Photo',edit:'Try this effect ↗',official:'Open original studio ↗',still:'Same photograph',reference:'Visitor preview',output:'Rendered frame',loading:'Loading comparison…',fail:'Could not open this comparison.',stillNote:'Both sides use the same harbor photograph. Mosh-Pro was captured in its visitor preview with its watermark. Transparent areas are shown on black.',videoNote:'Both sides use the same 4-second clip. The left time is the original studio playhead observed at capture. Screen updates can differ from this clock. The right time is the decoded Tonepress frame.'},
     zh:{play:'三项动态对照',photo:'照片',edit:'用这个效果试作 ↗',official:'打开原版工作台 ↗',still:'同一张照片',reference:'原版预览',output:'成片取帧',loading:'正在读取对照图…',fail:'这张对照图未能加载。',stillNote:'两边使用同一张海港照片。左侧保留 Mosh-Pro 访客预览的水印，透明区域统一显示在黑底上。',videoNote:'两边使用同一段 4 秒测试片。左侧标注采集时原版界面的播放头读数，画面可能晚于读数更新。右侧标注 Tonepress 的解码帧时间。'},
     ja:{play:'動画の比較',photo:'写真',edit:'この効果を試す ↗',official:'元のスタジオを開く ↗',still:'同じ写真',reference:'プレビュー',output:'処理フレーム',loading:'比較画像を読み込み中…',fail:'比較画像を読み込めません。',stillNote:'どちらも同じ港の写真です。左は透かし付きの Mosh-Pro ゲストプレビューです。透明部分は黒で表示しています。',videoNote:'両側で同じ4秒の動画を使用。左は撮影時の再生ヘッドの値で、表示フレームの更新にはずれがあります。右は Tonepress がデコードしたフレームです。'},
     ko:{play:'동영상 비교',photo:'사진',edit:'이 효과 사용 ↗',official:'원본 스튜디오 열기 ↗',still:'같은 사진',reference:'방문자 미리보기',output:'처리된 프레임',loading:'비교 이미지 불러오는 중…',fail:'비교 이미지를 열 수 없습니다.',stillNote:'양쪽 모두 같은 항구 사진을 사용합니다. 왼쪽은 워터마크가 있는 Mosh-Pro 방문자 미리보기입니다. 투명한 부분은 검게 표시됩니다.',videoNote:'양쪽 모두 같은 4초 영상을 사용합니다. 왼쪽은 캡처 시 원본 재생 헤드의 시간으로 화면 갱신과 차이가 있을 수 있습니다. 오른쪽은 Tonepress에서 디코딩한 프레임의 시간입니다.'}
   };
   const $=id=>document.getElementById(id),rows=window.catalogRows,query=new URLSearchParams(location.search);
+  const controls={
+    en:{enlarge:'Enlarge',close:'Close',language:'Language',prev:'Previous effect',next:'Next effect',effect:'Effect',modes:'Still or time in the clip',nav:'Related pages',title:'Effects atlas'},
+    zh:{enlarge:'放大对照',close:'关闭',language:'语言',prev:'上一个效果',next:'下一个效果',effect:'效果',modes:'照片或视频时刻',nav:'相关页面',title:'效果图册'},
+    ja:{enlarge:'比較画像を拡大',close:'閉じる',language:'言語',prev:'前のエフェクト',next:'次のエフェクト',effect:'エフェクト',modes:'写真または動画の時刻',nav:'関連ページ',title:'エフェクト図鑑'},
+    ko:{enlarge:'비교 이미지 확대',close:'닫기',language:'언어',prev:'이전 효과',next:'다음 효과',effect:'효과',modes:'사진 또는 동영상 시점',nav:'관련 페이지',title:'효과 모음'}
+  };
+  const groups={
+    'Time-Based':['时间与帧','時間とフレーム','시간과 프레임'],'Glitch':['故障','グリッチ','글리치'],
+    'Reframing':['重构画幅','リフレーム','프레이밍'],'Displacement':['位移','ディスプレイスメント','변위'],
+    'Repetition':['重复','リピート','반복'],'Tone & Contrast':['色调与对比','トーンとコントラスト','톤과 대비'],
+    'Dots & Pixels':['点阵与像素','ドットとピクセル','도트와 픽셀'],'Color':['色彩','カラー','색상'],
+    'Optics':['镜头','光学','광학'],'Screen & Film':['屏幕与胶片','画面とフィルム','화면과 필름'],
+    'Content':['内容','コンテンツ','콘텐츠'],'Generators':['生成','ジェネレーター','생성'],'Masking':['遮罩','マスキング','마스킹']
+  };
+  const languageIndex={zh:0,ja:1,ko:2};
+  const dialog=$('zoomDialog'), enlarge=$('enlarge'), frameRail=$('frameRail');
+  const supportsDialog=typeof dialog.showModal==='function';
+  enlarge.hidden=!supportsDialog;
+  const storageKey='tonepress-language';
   let lang='en',ticket=0,asset=-1,current,frame=Math.max(0,Math.min(3,Math.trunc(Number(query.get('frame')))||0));
   let dataMoshFrames;
   let index=Math.max(0,rows.findIndex(row=>row.id===query.get('effect')));
-  try{const saved=localStorage.getItem('tonepress-language');if(dict[saved])lang=saved;}catch{}
+  try{const saved=localStorage.getItem(storageKey);if(Object.hasOwn(dict,saved))lang=saved;}catch{}
   rows.forEach(row=>{const option=new Option(row.name,row.id);$('effect').add(option);});
   function loadDataMoshFrames() {
     if(!dataMoshFrames) {
@@ -22,13 +41,20 @@
   }
   async function render() {
     const serial=++ticket,r=rows[index],label=dict[lang];
+    const ui=controls[lang];
     const updated=r.id==='mosh-data-mosh'&&frame>0;
     const version=updated?'v14':'v11';
     document.documentElement.lang=lang==='zh'?'zh-CN':lang;
     $('language').value=lang;$('name').textContent=r.name;$('effect').value=r.id;
-    $('group').textContent=(index+1)+' / '+rows.length+' · '+r.group;
-    for(const el of document.querySelectorAll('[data-t]'))el.textContent=label[el.dataset.t];
+    document.title=`${r.name} · ${ui.title} · Tonepress`;
+    $('group').textContent=(index+1)+' / '+rows.length+' · '+(groups[r.group]?.[languageIndex[lang]]||r.group);
+    for(const el of document.querySelectorAll('[data-t]'))el.textContent=label[el.dataset.t]??ui[el.dataset.t];
+    for(const id of ['language','prev','next','effect']) $(id).setAttribute('aria-label',ui[id]);
+    frameRail.setAttribute('aria-label',ui.modes);
+    document.querySelector('.page-nav nav').setAttribute('aria-label',ui.nav);
     for(const el of document.querySelectorAll('[data-frame]'))el.setAttribute('aria-pressed',String(Number(el.dataset.frame)===frame));
+    window.TonepressSurfaces?.updateRail(frameRail);
+    enlarge.disabled=true;
     $('edit').href='../../?mosh&effect='+encodeURIComponent(r.id)+(frame?'&sample=motion':'');
     $('origTime').textContent=frame?label.reference+' · '+r.clock[frame-1].toFixed(3)+' s':label.still;
     $('localTime').textContent=frame?label.output+' · '+frame.toFixed(3)+' s':label.still;
@@ -59,6 +85,8 @@
       $('localTime').previousElementSibling.textContent='Tonepress '+version;
       $('left').setAttribute('aria-label',r.name+' · Mosh-Pro');
       $('right').setAttribute('aria-label',r.name+' · Tonepress '+version);
+      enlarge.disabled=false;
+      if(dialog.open) copyComparison();
       $('status').textContent='';
     }catch{
       if(serial!==ticket)return;
@@ -66,10 +94,42 @@
       $('status').textContent=label.fail;
     }
   }
+  function copyComparison() {
+    $('zoomTitle').textContent=$('name').textContent;
+    for(const [src,id,caption] of [['left','zoomLeft','zoomLeftLabel'],['right','zoomRight','zoomRightLabel']]) {
+      const source=$(src), canvas=$(id);
+      canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+      canvas.getContext('2d').drawImage(source,0,0);
+      canvas.setAttribute('aria-label',source.getAttribute('aria-label'));
+      $(caption).textContent=source.previousElementSibling.innerText.trim();
+    }
+  }
+  function move(delta) {index=(index+delta+rows.length)%rows.length;render();}
+  enlarge.addEventListener('click',()=>{
+    if(!supportsDialog||enlarge.disabled) return;
+    copyComparison();
+    dialog.showModal();
+  });
+  dialog.addEventListener('click',event=>{
+    const rect=dialog.getBoundingClientRect();
+    if(event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)) dialog.close();
+  });
+  dialog.addEventListener('close',()=>{if(!enlarge.disabled) enlarge.focus({preventScroll:true});});
+  addEventListener('keydown',event=>{
+    if(dialog.open||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.defaultPrevented||
+      event.target.closest?.('select,input,textarea,[contenteditable]')) return;
+    if(event.key==='ArrowLeft'||event.key==='ArrowRight') {event.preventDefault();move(event.key==='ArrowLeft'?-1:1);}
+  });
   $('effect').onchange=e=>{index=rows.findIndex(r=>r.id===e.target.value);render();};
-  $('prev').onclick=()=>{index=(index+rows.length-1)%rows.length;render();};
-  $('next').onclick=()=>{index=(index+1)%rows.length;render();};
-  $('language').onchange=e=>{lang=e.target.value;try{localStorage.setItem('tonepress-language',lang);}catch{}render();};
+  $('prev').onclick=()=>move(-1);
+  $('next').onclick=()=>move(1);
+  $('language').onchange=e=>{lang=e.target.value;try{localStorage.setItem(storageKey,lang);}catch{}render();};
+  addEventListener('storage',event=>{
+    if(event.key!==storageKey) return;
+    lang=Object.hasOwn(dict,event.newValue)?event.newValue:'en';
+    render();
+  });
   for(const b of document.querySelectorAll('[data-frame]'))b.onclick=()=>{frame=Number(b.dataset.frame);render();};
   render();
+  window.TonepressSurfaces?.mountRail(frameRail,'button[aria-pressed="true"]');
 })();

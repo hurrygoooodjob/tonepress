@@ -248,7 +248,7 @@
     const w = signal.width, h = signal.height;
     const fit = Math.max(w / state.width, h / state.height);
     const cropWidth = w / fit, cropHeight = h / fit;
-    signalContext.fillStyle = '#090c08';
+    signalContext.fillStyle = '#101713';
     signalContext.fillRect(0, 0, w, h);
     signalContext.drawImage(state.source, (state.width-cropWidth)/2, (state.height-cropHeight)/2,
       cropWidth, cropHeight, 0, 0, w, h);
@@ -259,9 +259,9 @@
         const i = 4 * (y*w + x);
         const luma = .2126*pixels[i] + .7152*pixels[i+1] + .0722*pixels[i+2];
         const lit = luma > 16*(.5 + ditherMatrix[(y%4)*4 + x%4]);
-        pixels[i] = lit ? 199 : 9;
-        pixels[i+1] = lit ? 255 : 12;
-        pixels[i+2] = lit ? 95 : 8;
+        pixels[i] = lit ? 186 : 16;
+        pixels[i+1] = lit ? 255 : 23;
+        pixels[i+2] = lit ? 207 : 19;
       }
     }
     signalContext.putImageData(frame, 0, 0);
@@ -345,6 +345,7 @@
     const ready = Boolean(state.source) && !state.importing && !editor.pending;
     const formats = TonepressExport.videoFormats();
     ui.exportBtn.disabled = !ready || (video && !formats.length);
+    ui.exportBtn.toggleAttribute('data-pending', editor.pending);
     ui.exportLabel.textContent = t(editor.pending ? '先确认试样' : video ? '导出视频' : '导出照片');
     ui.frameExport.hidden = !video;
     ui.frameExport.disabled = !ready;

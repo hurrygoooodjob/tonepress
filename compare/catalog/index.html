@@ -1,6 +1,65 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10160e"><title>74 effects · Tonepress × Mosh-Pro</title><link rel="stylesheet" href="catalog.css"><script defer src="data.js"></script><script defer src="catalog.js"></script></head><body>
-<header><a class="brand" href="../../?mosh">TONEPRESS</a><nav><a data-t="play" href="../"></a><select id="language" aria-label="Language"><option value="en">English</option><option value="ja">日本語</option><option value="zh">中文</option><option value="ko">한국어</option></select></nav></header>
-<main><div class="heading"><div><p id="group"></p><h1 id="name"></h1></div><div class="choose"><button id="prev" aria-label="Previous">←</button><select id="effect" aria-label="Effect"></select><button id="next" aria-label="Next">→</button></div></div>
-<div class="modes" role="group" aria-label="Photo or video"><button data-frame="0" data-t="photo"></button><button data-frame="1">1 s</button><button data-frame="2">2 s</button><button data-frame="3">3 s</button><a id="edit" data-t="edit" href="../../?mosh"></a></div>
-<section aria-live="polite"><figure><figcaption><strong>Mosh-Pro</strong><span id="origTime"></span></figcaption><canvas id="left" width="384" height="256"></canvas></figure><figure><figcaption><strong>Tonepress v11</strong><span id="localTime"></span></figcaption><canvas id="right" width="384" height="256"></canvas></figure></section><p id="note"></p><p id="status" role="status"></p></main>
-<footer><a data-t="official" href="https://studio.moshpro.app/" target="_blank" rel="noopener"></a><span>Vernazza · <a href="https://commons.wikimedia.org/wiki/File:Vernazza_and_the_sea,_Cinque_Terre,_Italy.jpg">MedCruiseGuide.com</a> · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></span></footer></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101215">
+  <title>74 effects · Tonepress</title>
+  <link rel="stylesheet" href="../surface.css">
+  <link rel="stylesheet" href="catalog.css">
+  <script defer src="data.js"></script>
+  <script defer src="../surface.js"></script>
+  <script defer src="catalog.js"></script>
+</head>
+<body>
+<header class="page-nav">
+  <a class="brand" href="../../?mosh">TONEPRESS</a>
+  <nav aria-label="Related pages">
+    <a class="tool" data-t="play" href="../">Motion comparisons</a>
+    <select id="language" aria-label="Language"><option value="en">English</option><option value="ja">日本語</option><option value="zh">中文</option><option value="ko">한국어</option></select>
+  </nav>
+</header>
+<main>
+  <div class="heading">
+    <div><p id="group"></p><h1 id="name"></h1></div>
+    <div class="choose glass-tools">
+      <button id="prev" type="button" aria-label="Previous effect">←</button>
+      <select id="effect" aria-label="Effect"></select>
+      <button id="next" type="button" aria-label="Next effect">→</button>
+    </div>
+  </div>
+  <div class="modes">
+    <div id="frameRail" class="glass-tools pill-rail segmented" role="group" aria-label="Still or time in the clip">
+      <button type="button" data-frame="0" data-t="photo">Photo</button>
+      <button type="button" data-frame="1">1 s</button>
+      <button type="button" data-frame="2">2 s</button>
+      <button type="button" data-frame="3">3 s</button>
+    </div>
+    <div class="modes-actions">
+      <button id="enlarge" type="button" data-t="enlarge" aria-haspopup="dialog" disabled>Enlarge</button>
+      <a class="tool primary" id="edit" data-t="edit" href="../../?mosh">Try this effect ↗</a>
+    </div>
+  </div>
+  <section class="media-pair" aria-live="polite">
+    <figure><figcaption><strong>Mosh-Pro</strong><span id="origTime"></span></figcaption><canvas id="left" role="img" width="384" height="256"></canvas></figure>
+    <figure><figcaption><strong>Tonepress v11</strong><span id="localTime"></span></figcaption><canvas id="right" role="img" width="384" height="256"></canvas></figure>
+  </section>
+  <p id="status" role="status"></p>
+  <p id="note"></p>
+</main>
+<dialog id="zoomDialog" aria-labelledby="zoomTitle">
+  <div class="zoom-header">
+    <h2 id="zoomTitle"></h2>
+    <form method="dialog"><button id="zoomClose" type="submit" data-t="close" autofocus>Close</button></form>
+  </div>
+  <div class="media-pair zoom-pair">
+    <figure><figcaption id="zoomLeftLabel"></figcaption><canvas id="zoomLeft" role="img" width="384" height="256"></canvas></figure>
+    <figure><figcaption id="zoomRightLabel"></figcaption><canvas id="zoomRight" role="img" width="384" height="256"></canvas></figure>
+  </div>
+</dialog>
+<footer>
+  <a data-t="official" href="https://studio.moshpro.app/" target="_blank" rel="noopener">Open original studio ↗</a>
+  <span>Vernazza · <a href="https://commons.wikimedia.org/wiki/File:Vernazza_and_the_sea,_Cinque_Terre,_Italy.jpg">MedCruiseGuide.com</a> · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></span>
+</footer>
+</body>
+</html>
