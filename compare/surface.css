@@ -38,15 +38,20 @@ select, input[type="search"] {
   padding: 7px 10px;
 }
 input[type="search"]::placeholder { color: var(--quiet); }
-button, .tool {
+button, .tool, .open-editor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   border: 1px solid var(--edge);
   border-radius: 13px;
   background: #252a31;
   color: var(--ink);
   padding: 8px 13px;
+  line-height: 1.22;
+  text-align: center;
 }
-.tool { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.tool, .open-editor { text-decoration: none; }
 .tool.primary, button.primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -106,7 +111,7 @@ button, .tool {
 footer { border-top: 1px solid var(--edge); color: var(--quiet); }
 footer a { color: var(--accent); }
 @media (hover: hover) {
-  :is(button, .tool):not(:disabled):hover { border-color: #6c887c; }
+  :is(button, .tool, .open-editor):not(:disabled):hover { border-color: #6c887c; }
   .brand:hover { color: var(--accent); }
 }
 @media (max-width: 450px) {

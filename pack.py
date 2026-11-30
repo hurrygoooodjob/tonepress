@@ -21,7 +21,7 @@ def main():
         code = (APP / tag[1]).read_text(encoding="utf-8").replace("</script", "<\\/script")
         return "<script>\n" + code + "\n</script>"
 
-    page = re.sub(r'<link rel="stylesheet" href="([\w-]+\.css)">', inline_style, page)
+    page = re.sub(r'<link rel="stylesheet" href="([\w-]+\.css)(?:\?v=\d+)?">', inline_style, page)
     page = page.replace('id="moshCompareLink" href="compare/"', 'id="moshCompareLink" href="https://hurrygoooodjob.github.io/tonepress/compare/"')
     assets = APP / "assets"
     page = page.replace("assets/crt-poster.webp", "data:image/webp;base64," + encoded(assets / "crt-poster.webp"))
@@ -36,7 +36,9 @@ def main():
     legal = "\n\n".join((person / name).read_text(encoding="utf-8") for name in ["NOTICE","LICENSE"])
     bundles.append('<pre hidden id="third-party-notices">' + escape(legal) + '</pre>')
     page = page.replace('<script src="person-loader.js">', "\n".join(bundles) + '\n<script src="person-loader.js">')
-    page = re.sub(r'<script src="([\w-]+\.js)"></script>', inline_script, page)
+    # The hosted editor fetches this only for the bundled demo photo.
+    page = re.sub(r'(?=<script src="app\.js(?:\?v=\d+)?"></script>)', '<script src="stock-thumbnails.js"></script>\n', page)
+    page = re.sub(r'<script src="([\w-]+\.js)(?:\?v=\d+)?"></script>', inline_script, page)
     DESTINATION.parent.mkdir(exist_ok=True)
     DESTINATION.write_bytes(page.encode("utf-8"))
     print(f"{DESTINATION.name} — {DESTINATION.stat().st_size:,} bytes")

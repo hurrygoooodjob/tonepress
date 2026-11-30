@@ -113,78 +113,349 @@
     const effectLabel = type => moshOnly && i18n.language==="en" && TonepressMosh.names[type] || t(effects[type].name);
     const displayName = proposal => proposal.kind === "template" ? lookNameOf(proposal.look) : effectLabel(proposal.key);
 
+    const thumbSize = [192, 134];
+    const smallThumbSize = [112, 78];
     const sample = document.createElement("canvas");
-    const tile = document.createElement("canvas");
-    const thumbPainter = TonepressStack.create(tile);
-    sample.width = 320;
-    sample.height = 224;
-    let hasSample = false;
-    let sampleRevision = 0;
-    const thumbnails = new Map();
-    const thumbQueue = new Set();
-    let thumbFrame = 0;
+    const records = new WeakMap();
+    const thumbnailWarning = "缩略图暂时无法刷新，仍可在大画面选择和比较风格。";
+    let sourceImage, sampleRevision = 0, personRevision = 0, warningRevision = -1;
+    let hasSample = false, sampleRetry = 0;
+    let drawingSize = thumbSize;
+    let tile, thumbPainter, thumbFrame = 0, painting = false;
+    let thumbnailsDirty = true;
+    let thumbnailQueue = [];
 
-    function thumbnail(canvas) {
-      const type = canvas.dataset.type;
-      const look = canvas.dataset.look && templates().find(item => item.id === canvas.dataset.look);
-      const recipe = type ? [newLayer(type)] : look?.layers;
-      if (!recipe) return;
-      const key = type ? (moshOnly ? "mosh:" : "effect:") + type : "template:" + look.id;
-      if (!thumbnails.has(key)) {
-        thumbPainter.render(sample, {layers: recipe, width: sample.width, height: sample.height, motion: "none", time: .6});
-        const snapshot = document.createElement("canvas");
-        snapshot.width = sample.width;
-        snapshot.height = sample.height;
-        snapshot.getContext("2d").drawImage(tile, 0, 0);
-        thumbnails.set(key, snapshot);
-      }
-      canvas.width = sample.width;
-      canvas.height = sample.height;
-      canvas.getContext("2d").drawImage(thumbnails.get(key), 0, 0);
-      canvas.dataset.ready = "true";
-      canvas.dataset.sampleRevision = String(sampleRevision);
+    function resizeThumb(canvas, [width, height]) {
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
     }
 
-    function paintThumbnails() {
+    function warnThumbnail(id, error) {
+      console.warn("Tonepress thumbnail: " + id, error);
+      if (warningRevision !== sampleRevision && !busy) {
+        warningRevision = sampleRevision;
+        feedback(thumbnailWarning);
+      }
+    }
+
+    function releaseURL(url) {
+      if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+    }
+
+    function clearThumbnail(image) {
+      const record = records.get(image);
+      if (!record) return;
+      clearTimeout(record.decodeTimer);
+      releaseURL(record.url);
+      record.url = null;
+      record.state = "waiting";
+      record.signature = null;
+      record.ticket = null;
+      record.stockAssigned = false;
+      record.failedStock = null;
+      image.onload = image.onerror = null;
+      image.removeAttribute("src");
+      delete image.dataset.ready;
+      delete image.dataset.sampleRevision;
+      delete image.dataset.thumbnailError;
+      delete image.dataset.thumbnailOrigin;
+      delete image.parentElement.dataset.transparentLabel;
+      delete image.parentElement.dataset.thumbnailUnavailable;
+      image.dataset.thumbnailState = "waiting";
+    }
+
+    function thumbnailRecord(image) {
+      const record = records.get(image);
+      if (!record) return null;
+      const recipe = record.type ? [newLayer(record.type)] : record.look.layers;
+      const containsPerson = recipe.some(item => item.type === "mosh-remove-background");
+      const signature = [sampleRevision, record.type && moshOnly ? "mosh" : "",
+        containsPerson && !record.stockAssigned ? personRevision : 0].join("/");
+      if (record.signature !== signature) {
+        record.signature = signature;
+        record.state = "waiting";
+        record.attempts = 0;
+        image.dataset.thumbnailState = "waiting";
+        delete image.dataset.ready;
+        delete image.dataset.sampleRevision;
+        delete image.dataset.thumbnailError;
+        delete image.parentElement.dataset.thumbnailUnavailable;
+      }
+      return record.state === "waiting" ? {image, record, recipe, signature} : null;
+    }
+
+    function queueVisibleThumbnails() {
+      const visible = [], nearby = [];
+      for (const container of [catalog, rail]) {
+        const rect = container.getBoundingClientRect();
+        const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+        const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+        if (right <= left || bottom <= top) continue;
+        for (const card of container.children) {
+          if (card.hidden) continue;
+          const bounds = card.getBoundingClientRect();
+          if (!bounds.width || !bounds.height || bounds.bottom < top - 64 || bounds.top > bottom + 64
+              || bounds.right < left - 145 || bounds.left > right + 145) continue;
+          const job = thumbnailRecord(card.firstElementChild);
+          if (!job) continue;
+          const onscreen = bounds.bottom > top && bounds.top < bottom && bounds.right > left && bounds.left < right;
+          (onscreen ? visible : nearby).push(job);
+        }
+      }
+      thumbnailQueue = [...visible, ...nearby];
+      thumbnailsDirty = false;
+    }
+
+    function nextThumbnail() {
+      if (hasSample && !thumbFrame && !painting && (thumbnailsDirty || thumbnailQueue.length)) {
+        thumbFrame = requestAnimationFrame(paintThumbnails);
+      }
+    }
+
+    function watchThumbnails() {
+      thumbnailsDirty = true;
+      nextThumbnail();
+    }
+
+    function hasAlpha(canvas, context) {
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let offset = 3; offset < pixels.length; offset += 4) if (pixels[offset]) return true;
+      return false;
+    }
+
+    function makeThumbnail(recipe, size) {
+      tile ??= document.createElement("canvas");
+      resizeThumb(tile, size);
+      const context = tile.getContext("2d");
+      if (!context) {
+        drawingSize = smallThumbSize;
+        throw new Error("The thumbnail drawing surface is unavailable.");
+      }
+      thumbPainter ??= TonepressStack.create(tile);
+      thumbPainter.resetHistory();
+      context.clearRect(0, 0, tile.width, tile.height);
+      const [width, height] = size;
+      if (!thumbPainter.render(sample, {layers: recipe, width, height, motion: "none", time: .6})) {
+        throw new Error("The thumbnail renderer could not read the sample.");
+      }
+      return recipe.some(item => effects[item.type]?.mask) && !hasAlpha(tile, context);
+    }
+
+    function resetThumbnailPainter() {
+      try { thumbPainter?.dispose(); } catch (error) { console.warn("Tonepress thumbnail cleanup", error); }
+      thumbPainter = null;
+      if (tile) {
+        resizeThumb(tile, [1, 1]);
+        tile = null;
+      }
+    }
+
+    async function thumbnailURL() {
+      if (typeof tile.toBlob === "function" && typeof URL.createObjectURL === "function") {
+        const blob = await new Promise(resolve => {
+          const timeout = setTimeout(() => resolve(null), 1000);
+          const done = result => { clearTimeout(timeout); resolve(result); };
+          try { tile.toBlob(done, "image/webp", .88); } catch { done(null); }
+        });
+        if (blob?.size) return URL.createObjectURL(blob);
+      }
+      const data = tile.toDataURL("image/png");
+      if (data === "data:,") throw new Error("The browser could not encode the thumbnail.");
+      return data;
+    }
+
+    function currentThumbnail(job) {
+      return job.image.isConnected && job.ticket === job.record.ticket &&
+        job.signature === job.record.signature && job.revision === sampleRevision;
+    }
+
+    function startThumbnail(job) {
+      job.revision = sampleRevision;
+      job.ticket = job.record.ticket = Symbol();
+    }
+
+    function failThumbnail(job, error) {
+      if (!currentThumbnail(job)) return;
+      const {image, record} = job;
+      clearTimeout(record.decodeTimer);
+      record.state = "error";
+      image.dataset.thumbnailState = "error";
+      image.dataset.thumbnailError = String(error.message || error);
+      delete image.dataset.ready;
+      delete image.dataset.sampleRevision;
+      if (++record.attempts === 1) {
+        setTimeout(() => {
+          if (!currentThumbnail(job) || record.state !== "error") return;
+          record.state = "waiting";
+          watchThumbnails();
+        }, 320);
+      } else {
+        if (!image.complete || !image.naturalWidth) image.parentElement.dataset.thumbnailUnavailable = t("预览不可用");
+        warnThumbnail(record.type || record.look.id, error);
+      }
+    }
+
+    function showThumbnail(job, url, {stock = false, transparent = false} = {}) {
+      const {image, record} = job;
+      const previousURL = record.url;
+      clearTimeout(record.decodeTimer);
+      record.url = url;
+      record.state = "loading";
+      image.dataset.thumbnailState = "loading";
+      image.onload = () => {
+        if (!currentThumbnail(job) || record.url !== url) return;
+        clearTimeout(record.decodeTimer);
+        if (!image.naturalWidth) {
+          image.onerror();
+          return;
+        }
+        record.state = "ready";
+        record.transparent = transparent;
+        image.dataset.thumbnailState = "ready";
+        image.dataset.thumbnailOrigin = stock ? "stock" : "source";
+        image.dataset.ready = "true";
+        image.dataset.sampleRevision = String(sampleRevision);
+        delete image.dataset.thumbnailError;
+        delete image.parentElement.dataset.thumbnailUnavailable;
+        if (transparent) image.parentElement.dataset.transparentLabel = t("透明结果");
+        else delete image.parentElement.dataset.transparentLabel;
+        if (warningRevision === sampleRevision && byId("feedback").textContent === t(thumbnailWarning) &&
+            !document.querySelector('.trial-thumb[data-thumbnail-state="error"]')) feedback("");
+      };
+      image.onerror = () => {
+        if (!currentThumbnail(job) || record.url !== url) return;
+        if (stock) {
+          image.removeAttribute("src");
+          record.stockAssigned = false;
+          record.failedStock = sampleRevision;
+          record.state = "waiting";
+          watchThumbnails();
+          return;
+        }
+        failThumbnail(job, new Error("The thumbnail image did not decode."));
+      };
+      if (!stock) {
+        image.loading = "eager";
+        record.decodeTimer = setTimeout(() => {
+          if (record.url === url && record.state === "loading") {
+            failThumbnail(job, new Error("The thumbnail image did not finish decoding."));
+          }
+        }, 1500);
+      }
+      image.src = url;
+      releaseURL(previousURL);
+    }
+
+    function showStockThumbnails() {
+      if (!sourceImage?.stock || !window.TonepressStockThumbnails) return;
+      for (const [index, card] of catalogCards.entries()) {
+        const image = card.firstElementChild;
+        const url = window.TonepressStockThumbnails.get(card.dataset.effect, moshOnly);
+        if (!url) continue;
+        const record = records.get(image);
+        if (record.stockAssigned || record.failedStock === sampleRevision) continue;
+        if (record.state !== "waiting") clearThumbnail(image);
+        record.stockAssigned = true;
+        const job = thumbnailRecord(image);
+        if (!job) continue;
+        startThumbnail(job);
+        image.loading = index < 12 ? "eager" : "lazy";
+        showThumbnail(job, url, {stock: true,
+          transparent: Boolean(window.TonepressStockThumbnails.isTransparent?.(card.dataset.effect, moshOnly))});
+      }
+      watchThumbnails();
+    }
+
+    async function paintThumbnails() {
       thumbFrame = 0;
-      const started = performance.now();
-      let painted = 0;
-      for (const canvas of thumbQueue) {
-        thumbQueue.delete(canvas);
-        if (!hasSample || !canvas.isConnected || canvas.closest("[hidden]")) continue;
-        thumbnail(canvas);
-        if (++painted === 3 || performance.now() - started > 6) break;
+      if (!hasSample || painting) return;
+      if (thumbnailsDirty) queueVisibleThumbnails();
+      const job = thumbnailQueue.shift();
+      if (!job) return;
+      startThumbnail(job);
+      const {image, record, recipe} = job;
+      painting = true;
+      record.state = "loading";
+      image.dataset.thumbnailState = "loading";
+      try {
+        let url, error, transparent;
+        // Release a failed surface before requesting a smaller one.
+        for (const size of drawingSize === thumbSize ? [thumbSize, smallThumbSize] : [smallThumbSize]) {
+          try {
+            transparent = makeThumbnail(recipe, size);
+            url = await thumbnailURL();
+            break;
+          } catch (failure) {
+            error = failure;
+            resetThumbnailPainter();
+          }
+        }
+        if (!url) throw error;
+        if (!currentThumbnail(job)) {
+          releaseURL(url);
+          return;
+        }
+        showThumbnail(job, url, {transparent});
+      } catch (error) {
+        failThumbnail(job, error);
+      } finally {
+        painting = false;
+        nextThumbnail();
       }
-      if (thumbQueue.size) thumbFrame = requestAnimationFrame(paintThumbnails);
     }
 
-    function thumbObserver(root) {
-      return new IntersectionObserver((entries, observer) => {
-        if (!hasSample) return;
-        for (const entry of entries) if (entry.isIntersecting) {
-          observer.unobserve(entry.target);
-          thumbQueue.add(entry.target);
-        }
-        if (thumbQueue.size && !thumbFrame) thumbFrame = requestAnimationFrame(paintThumbnails);
-      }, {root, rootMargin: "64px 150px"});
+    function captureThumbnailSample(source, width, height, revision, attempt = 0) {
+      if (revision !== sampleRevision) return false;
+      const video = typeof source.videoWidth === "number";
+      let error;
+      for (const size of [thumbSize, smallThumbSize]) {
+        try {
+          resizeThumb(sample, size);
+          const context = sample.getContext("2d");
+          if (!context) throw new Error("The thumbnail sample surface is unavailable.");
+          const scale = Math.max(sample.width / width, sample.height / height);
+          context.clearRect(0, 0, sample.width, sample.height);
+          context.drawImage(source, (sample.width - width * scale) / 2, (sample.height - height * scale) / 2,
+            width * scale, height * scale);
+          if (video && !hasAlpha(sample, context)) {
+            throw new Error("The browser has not presented an image for the decoded video frame.");
+          }
+          hasSample = true;
+          drawingSize = size;
+          catalog.dataset.thumbnailState = "ready";
+          watchThumbnails();
+          return true;
+        } catch (failure) { error = failure; }
+      }
+      if (video) return false; // The media controller retries when a decoded frame is presented.
+      if (attempt < 2) {
+        sampleRetry = setTimeout(() => captureThumbnailSample(source, width, height, revision, attempt + 1), 160 * (attempt + 1));
+      } else {
+        catalog.dataset.thumbnailState = "error";
+        warnThumbnail("source", error);
+      }
+      return false;
     }
-    const catalogObserver = thumbObserver(catalog);
-    const railObserver = thumbObserver(rail);
-    document.addEventListener("tonepress:person-ready",()=>{
-      const canvas=catalog.querySelector('canvas[data-type="mosh-remove-background"]');
-      thumbnails.delete("effect:mosh-remove-background");thumbnails.delete("mosh:mosh-remove-background");
-      if(canvas){delete canvas.dataset.sampleRevision;watchThumbnails(catalog,catalogObserver);}
+
+    // Use current layout instead of depending on an intersection callback after the pane was hidden.
+    document.addEventListener("scroll", watchThumbnails, {capture:true, passive:true});
+    document.addEventListener("visibilitychange", watchThumbnails);
+    window.addEventListener("resize", watchThumbnails, {passive:true});
+    byId("recipePanel").addEventListener("toggle", watchThumbnails);
+    const visibility = new MutationObserver(watchThumbnails);
+    visibility.observe(gallery.closest(".shell"), {attributes:true, attributeFilter:["hidden","data-studio-panel"]});
+    visibility.observe(document.documentElement, {attributes:true, attributeFilter:["data-view"]});
+    if (typeof ResizeObserver === "function") {
+      const resizeObserver = new ResizeObserver(watchThumbnails);
+      resizeObserver.observe(catalog);
+      resizeObserver.observe(rail);
+    }
+    document.addEventListener("tonepress:person-ready", () => {
+      personRevision++;
+      watchThumbnails();
     });
-
-    function watchThumbnails(root, observer) {
-      observer.disconnect();
-      if (!hasSample) return;
-      for (const canvas of root.querySelectorAll("canvas")) {
-        if (!canvas.closest("[hidden]") && canvas.dataset.sampleRevision !== String(sampleRevision)) {
-          observer.observe(canvas);
-        }
-      }
-    }
+    document.addEventListener("tonepress:stock-ready", showStockThumbnails);
+    catalog.dataset.mosh = String(moshOnly);
 
     function keepSnapshot() {
       history.push(copyState(committed));
@@ -509,6 +780,9 @@
     }
 
     function localizeCard(card, look) {
+      const image = card.firstElementChild;
+      if (image?.dataset.ready==="true" && records.get(image)?.transparent) card.dataset.transparentLabel = t("透明结果");
+      if (card.dataset.thumbnailUnavailable) card.dataset.thumbnailUnavailable = t("预览不可用");
       const name = card.querySelector("strong");
       const sub = card.querySelector("small");
       if (look) {
@@ -529,23 +803,37 @@
     }
 
     function makeCard(option) {
-      const card = button("", () => lock(option, card));
-      const canvas = document.createElement("canvas");
-      canvas.width = sample.width;
-      canvas.height = sample.height;
-      canvas.setAttribute("aria-hidden", "true");
+      const card = button("", () => {
+        const record = records.get(image);
+        if (!busy && record.state === "error") {
+          record.attempts = 0;
+          record.state = "waiting";
+          watchThumbnails();
+        }
+        lock(option, card);
+      });
+      const image = document.createElement("img");
+      image.className = "trial-thumb";
+      [image.width, image.height] = thumbSize;
+      image.alt = "";
+      image.decoding = "async";
+      image.draggable = false;
+      image.setAttribute("aria-hidden", "true");
+      image.dataset.thumbnailState = "waiting";
       const caption = document.createElement("span");
       caption.className = "tile-caption";
       const name = document.createElement("strong");
       const sub = document.createElement("small");
       if (option.kind === "effect") {
-        card.dataset.effect = canvas.dataset.type = option.key;
+        card.dataset.effect = image.dataset.type = option.key;
+        records.set(image, {type: option.key, state:"waiting"});
       } else {
         const {look} = option;
-        card.dataset.template = canvas.dataset.look = look.id;
+        card.dataset.template = image.dataset.look = look.id;
+        records.set(image, {look, state:"waiting"});
       }
       caption.append(name, sub);
-      card.append(canvas, caption);
+      card.append(image, caption);
       localizeCard(card, option.look);
       attachTrialCard(card, option);
       return card;
@@ -554,10 +842,11 @@
     function drawRail() {
       lastCardState = undefined;
       const position = rail.scrollLeft;
+      for (const card of rail.children) clearThumbnail(card.firstElementChild);
       rail.replaceChildren(...templates().map(look =>
         makeCard({kind: "template", key: look.id, look})));
       rail.scrollLeft = position;
-      watchThumbnails(rail, railObserver);
+      watchThumbnails();
     }
 
     function rovingTab(card) {
@@ -599,7 +888,7 @@
       rovingTab(focused || cards.find(card => compareCard(draft, card)) || cards[0]);
       byId("effectCount").textContent = cards.length + " / " + (moshOnly ? Object.keys(TonepressMosh.names).length : typeOrder.length);
       byId("emptyResults").hidden = cards.length > 0;
-      watchThumbnails(catalog, catalogObserver);
+      watchThumbnails();
       if (changed) update("endPeek");
       else showCurrent();
     }
@@ -641,7 +930,7 @@
         onlyNew.checked = false;
         filterCatalog(true);
       } else {
-        watchThumbnails(catalog, catalogObserver);
+        watchThumbnails();
         syncActions();
       }
       if (restoreFocus) galleryButton.focus({preventScroll: true});
@@ -691,7 +980,14 @@
     rebuildCategories();
     collectionButton.setAttribute("aria-pressed",String(moshOnly));
     collectionButton.onclick=()=>{
-      moshOnly=!moshOnly; for(const c of catalog.querySelectorAll("canvas")) delete c.dataset.sampleRevision; rebuildCategories(); catalogCards.forEach(card=>localizeCard(card)); orderCatalog(); collectionButton.setAttribute("aria-pressed",String(moshOnly));
+      moshOnly = !moshOnly;
+      catalog.dataset.mosh = String(moshOnly);
+      for (const card of catalogCards) clearThumbnail(card.firstElementChild);
+      rebuildCategories();
+      catalogCards.forEach(card => localizeCard(card));
+      orderCatalog();
+      showStockThumbnails();
+      collectionButton.setAttribute("aria-pressed", String(moshOnly));
       showGallery(true,true);
     };
     if (query.get("library") === "new") onlyNew.checked = true;
@@ -914,18 +1210,26 @@
         }
         syncActions();
       },
-      sampleSource(source, width, height) {
-        const scale = Math.max(sample.width / width, sample.height / height);
-        const context = sample.getContext("2d");
-        context.clearRect(0, 0, sample.width, sample.height);
-        context.drawImage(source,(sample.width - width * scale) / 2,(sample.height - height * scale) / 2,
-          width * scale,height * scale);
-        hasSample = true;
+      sampleSource(source, width, height, builtInPhoto = false) {
+        if (!(width > 0 && height > 0)) return false;
+        if (builtInPhoto && sourceImage?.source === source && sourceImage.stock && hasSample) return true;
+        if (!sourceImage || sourceImage.source !== source || sourceImage.stock !== builtInPhoto) {
+          for (const card of [...catalogCards, ...rail.children]) clearThumbnail(card.firstElementChild);
+        }
+        sourceImage = {source, stock: builtInPhoto};
+        catalog.dataset.stockPhoto = String(builtInPhoto);
+        catalog.dataset.thumbnailState = "waiting";
         sampleRevision++;
-        thumbnails.clear();
-        thumbQueue.clear();
-        watchThumbnails(rail, railObserver);
-        watchThumbnails(catalog, catalogObserver);
+        hasSample = false;
+        clearTimeout(sampleRetry);
+        for (const image of [...catalog.querySelectorAll(".trial-thumb"), ...rail.querySelectorAll(".trial-thumb")]) {
+          delete image.dataset.ready;
+          delete image.dataset.sampleRevision;
+          delete image.parentElement.dataset.transparentLabel;
+        }
+        thumbnailQueue = [];
+        showStockThumbnails();
+        return captureThumbnailSample(source, width, height, sampleRevision);
       }
     };
   }

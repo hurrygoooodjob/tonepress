@@ -10,6 +10,9 @@
   padding: var(--segment-inset);
 }
 .shell .catalog-mode { display: grid; }
+@media (max-width: 760px) {
+  .shell .catalog-mode { --segment-inset: 1px; }
+}
 .shell :is(.catalog-mode, .studio-tabs)::before {
   content: "";
   position: absolute;
@@ -34,7 +37,7 @@
 }
 .shell .export-pop { transform-origin: top right; }
 .compact-export { display: none; }
-@media (min-width: 346px) and (max-width: 760px) {
+@media (min-width: 346px) and (max-width: 1040px) {
   .primary-export[data-pending] .compact-export { display: inline; }
   .primary-export[data-pending] #exportLabel {
     position: absolute;

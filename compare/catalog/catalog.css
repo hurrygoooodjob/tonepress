@@ -11,8 +11,8 @@ h1 { font-size: clamp(36px, 6.5vw, 84px); font-weight: 730; line-height: 1.01; l
 .choose select { max-width: 245px; }
 .modes { justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: clamp(15px, 2.7vw, 29px) 0 13px; }
 .modes-actions { gap: 7px; flex-wrap: wrap; }
-.segmented { border-radius: 17px; padding: 4px; gap: 3px; }
-.segmented button { min-width: 47px; background: transparent; border-color: transparent; font-weight: 640; }
+.segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 288px); border-radius: 17px; padding: 4px; gap: 3px; }
+.segmented button { min-width: 0; padding-inline: 8px; background: transparent; border-color: transparent; font-weight: 640; }
 .segmented button[aria-pressed="true"] { background: var(--selection); border-color: #739885; color: #e3f9ee; }
 .media-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 1.8vw, 19px); }
 .media-pair figure { min-width: 0; border: 1px solid var(--edge); border-radius: 19px; background: var(--surface); padding: clamp(7px, 1.3vw, 13px); }
@@ -43,10 +43,9 @@ dialog::backdrop { background: #07090cc9; }
   .heading h1 { font-size: clamp(31px, 9.15vw, 42px); letter-spacing: -.043em; }
   .modes, .modes-actions, .segmented { gap: 5px; }
   .modes { margin-top: 13px; }
-  .modes-actions { width: 100%; }
-  .modes-actions .primary { margin-left: auto; }
+  .modes-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; width: 100%; }
+  .modes-actions > * { padding-inline: 7px; }
   .segmented { width: 100%; }
-  .segmented button { flex: 1; min-width: 0; padding-inline: 8px; }
   .media-pair figure { border-radius: 13px; }
   .media-pair figcaption { display: block; min-height: 53px; font-size: .86rem; }
   .media-pair figcaption span { display: block; font-size: .75rem; }

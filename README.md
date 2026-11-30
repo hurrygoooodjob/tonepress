@@ -6,6 +6,8 @@ Tonepress is a browser studio for photo and video effects. It opens with a rotat
 
 The interface and effect search are available in English, 日本語, 简体中文, and 한국어. The browser remembers your language and custom presets.
 
+The effects strip uses pre-rendered WebP swatches for the bundled harbor photo. Imported media and video frames generate fresh previews on your device. A checkerboard labeled **Transparent** identifies a mask whose current settings produce an empty image.
+
 On a phone, keep the photo or video in view and switch between **Effects** and **Adjust** beneath it. Open **All effects** for the full gallery. Tap different swatches to audition them, then apply your choice or cancel to return to the previous settings. On a wide screen the preview, adjustments, and effects are visible together. The interface follows the device’s reduced motion and reduced transparency preferences where supported.
 
 ## Mosh-Pro collection
@@ -42,6 +44,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 [Open the local studio](http://127.0.0.1:8000/).
 
 For offline use, download [tonepress.html](offline/tonepress.html) and open it directly in your browser. Run `python3 pack.py` to rebuild that file from the source, including the sample media. GitHub Pages can serve this repository directly from its root.
+
+After changing the bundled photo or a default recipe, serve the editor locally and run `node tools/build-stock-previews.cjs http://127.0.0.1:8000/` to regenerate its swatches. The generator uses Playwright and Chromium. Set `PLAYWRIGHT_MODULE` or `CHROME_PATH` to use an existing local installation. Then rebuild the offline file.
 
 ## Sample credits
 

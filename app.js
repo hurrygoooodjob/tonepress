@@ -22,6 +22,9 @@
   let audition = null;
   let returnHistory = null;
   let thumbnailTime = null;
+  let sampleTimer = 0;
+  let sampleAnimation = 0;
+  let stockRequest;
   const presentedTimes = new WeakMap();
   let committedKey = '';
   const editor = TonepressWorkspace.create(onLookChanged, message);
@@ -162,8 +165,7 @@
     const copy = trial.copy;
     trial.copy = null;
     unload(copy);
-    thumbnailTime = null;
-    editor.sampleSource(state.source, state.width, state.height);
+    refreshVideoSample(state.source);
   }
   // Keep the original decoder on the exact displayed frame. Seeking back to its time
   // in a different GOP can otherwise choose an adjacent frame and alter tracking.
@@ -395,6 +397,43 @@
       }
     }
   }
+  function stopSampleRetry() {
+    clearTimeout(sampleTimer);
+    cancelAnimationFrame(sampleAnimation);
+    sampleTimer = sampleAnimation = 0;
+  }
+
+  function refreshVideoSample(source) {
+    stopSampleRetry();
+    thumbnailTime = null;
+    const delays = [40, 100, 240, 500, 1000];
+    function capture(attempt) {
+      if (source !== state.source || state.kind !== 'video' || source.seeking) return;
+      if (source.readyState >= 2 && editor.sampleSource(source, state.width, state.height)) {
+        thumbnailTime = source.currentTime;
+        return;
+      }
+      // A decoder can report loadeddata before its first frame can be copied to a canvas.
+      // Paused videos don't always produce a video-frame callback.
+      if (attempt === 0) sampleAnimation = requestAnimationFrame(() => capture(1));
+      else if (attempt <= delays.length) sampleTimer = setTimeout(() => capture(attempt + 1), delays[attempt - 1]);
+      else {
+        el('catalog').dataset.thumbnailState = 'error';
+        message('缩略图暂时无法刷新，仍可在大画面选择和比较风格。');
+      }
+    }
+    capture(0);
+  }
+
+  function loadStockPreviews() {
+    if (window.TonepressStockThumbnails || stockRequest) return;
+    stockRequest = document.createElement('script');
+    stockRequest.onload = () => document.dispatchEvent(new Event('tonepress:stock-ready'));
+    stockRequest.onerror = () => { stockRequest.remove(); stockRequest = null; };
+    stockRequest.src = 'stock-thumbnails.js';
+    document.head.append(stockRequest);
+  }
+
   function bindVideo(source) {
     source.loop=state.repeat;
     source.addEventListener('seeking', () => {
@@ -406,11 +445,13 @@
     function refreshPausedSample() {
       if (state.source !== source || !source.paused || source.seeking || source.readyState < 2 ||
         (thumbnailTime !== null && Math.abs(thumbnailTime - source.currentTime) < .04)) return;
-      thumbnailTime = source.currentTime;
-      editor.sampleSource(source,state.width,state.height);
+      refreshVideoSample(source);
     }
     source.addEventListener('pause',refreshPausedSample);
     source.addEventListener('seeked',refreshPausedSample);
+    source.addEventListener('playing', () => {
+      if (source === state.source && thumbnailTime === null) refreshVideoSample(source);
+    });
     for (const event of ['loadeddata', 'seeked', 'pause', 'ended', 'timeupdate', 'volumechange'])
       source.addEventListener(event, () => {if (state.source === source) {updateTimeline(); schedule();}});
     source.addEventListener('play', () => {if (state.source === source) {updateTimeline(); animate(source);}});
@@ -424,6 +465,7 @@
     ui.sampleLabel.textContent = t(video ? '示例照片' : '示例视频');
   }
   async function readMedia(file, demoVideo, token) {
+    if (!file && !demoVideo) loadStockPreviews();
     if (demoVideo) {
       message('正在打开港湾视频…');
       try {
@@ -454,6 +496,7 @@
       if (token !== state.loading) {unload(source, file && url); return;}
       editor.cancelPreview();
       returnHistory = null;
+      stopSampleRetry();
       thumbnailTime = null;
       stopFrames(); pausePhoto(); unload(state.source, state.url);
       Object.assign(state, {source, width, height, duration, kind: video ? 'video' : 'photo', file, url: file && url,
@@ -467,8 +510,8 @@
       if (video) bindVideo(source);
       layout(); updateTimeline(); updateExportInfo();
       try {
-        editor.sampleSource(source,width,height);
-        if (video) thumbnailTime=source.currentTime;
+        if (video) refreshVideoSample(source);
+        else editor.sampleSource(source, width, height, !file);
       } catch {
         message('缩略图暂时无法刷新，仍可在大画面选择和比较风格。');
       }

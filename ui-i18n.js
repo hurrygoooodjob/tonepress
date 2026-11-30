@@ -1,5 +1,7 @@
 // Interface copy. Each row contains English, Japanese and Korean. The key is the Chinese translation.
 window.TonepressUIStrings = {
+  "透明结果": ["Transparent", "透明", "투명"],
+  "预览不可用": ["Preview unavailable", "プレビュー不可", "미리보기 불가"],
   "导出": ["Export", "書き出し", "내보내기"],
   "照片与视频": ["Photo & video", "写真・動画", "사진과 영상"],
   "创意效果": ["effects", "エフェクト", "효과"],
