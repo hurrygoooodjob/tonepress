@@ -10852,19 +10852,45 @@ window.TonepressMoshProfiles = {
 
     const thumbSize = [192, 134];
     const smallThumbSize = [112, 78];
+    const maxThumbSurfaces = 32;
     const sample = document.createElement("canvas");
     const records = new WeakMap();
+    const displayedCanvases = new Map();
+    const freeCanvases = [];
     const thumbnailWarning = "缩略图暂时无法刷新，仍可在大画面选择和比较风格。";
     let sourceImage, sampleRevision = 0, personRevision = 0, warningRevision = -1;
     let hasSample = false, sampleRetry = 0;
     let drawingSize = thumbSize;
-    let tile, thumbPainter, thumbFrame = 0, painting = false;
+    let tile, thumbPainter, thumbFrame = 0;
     let thumbnailsDirty = true;
     let thumbnailQueue = [];
 
     function resizeThumb(canvas, [width, height]) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
+    }
+
+    function markVisual(node, record) {
+      node.className = "trial-thumb";
+      node.setAttribute("aria-hidden", "true");
+      if (record.type) {
+        node.dataset.type = record.type;
+        delete node.dataset.look;
+      } else {
+        node.dataset.look = record.look.id;
+        delete node.dataset.type;
+      }
+    }
+
+    function setThumbnailState(card, state) {
+      const record = records.get(card);
+      record.state = state;
+      const thumb = card.firstElementChild;
+      thumb.dataset.thumbnailState = state;
+      if (state !== "ready") {
+        delete thumb.dataset.ready;
+        delete thumb.dataset.sampleRevision;
+      }
     }
 
     function warnThumbnail(id, error) {
@@ -10875,34 +10901,56 @@ window.TonepressMoshProfiles = {
       }
     }
 
-    function releaseURL(url) {
-      if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+    function releaseCanvas(card) {
+      const canvas = displayedCanvases.get(card);
+      if (!canvas) return;
+      const record = records.get(card);
+      displayedCanvases.delete(card);
+      if (canvas.parentElement === card) canvas.replaceWith(record.placeholder);
+      resizeThumb(canvas, [1, 1]);
+      freeCanvases.push(canvas);
+      record.hasPixels = false;
     }
 
-    function clearThumbnail(image) {
-      const record = records.get(image);
+    function clearThumbnail(card) {
+      const record = records.get(card);
       if (!record) return;
-      clearTimeout(record.decodeTimer);
-      releaseURL(record.url);
-      record.url = null;
-      record.state = "waiting";
+      releaseCanvas(card);
+      const previous = card.firstElementChild;
+      if (previous !== record.placeholder) {
+        previous.onload = previous.onerror = null;
+        previous.removeAttribute("src");
+        previous.replaceWith(record.placeholder);
+      }
       record.signature = null;
       record.ticket = null;
+      record.hasPixels = false;
       record.stockAssigned = false;
       record.failedStock = null;
-      image.onload = image.onerror = null;
-      image.removeAttribute("src");
-      delete image.dataset.ready;
-      delete image.dataset.sampleRevision;
-      delete image.dataset.thumbnailError;
-      delete image.dataset.thumbnailOrigin;
-      delete image.parentElement.dataset.transparentLabel;
-      delete image.parentElement.dataset.thumbnailUnavailable;
-      image.dataset.thumbnailState = "waiting";
+      delete card.dataset.transparentLabel;
+      delete card.dataset.thumbnailUnavailable;
+      delete record.placeholder.dataset.thumbnailError;
+      setThumbnailState(card, "waiting");
     }
 
-    function thumbnailRecord(image) {
-      const record = records.get(image);
+    function tagThumbnail(card, record, {stock = false, transparent = false} = {}) {
+      record.transparent = transparent;
+      record.hasPixels = true;
+      setThumbnailState(card, "ready");
+      const thumb = card.firstElementChild;
+      thumb.dataset.thumbnailOrigin = stock ? "stock" : "source";
+      thumb.dataset.ready = "true";
+      thumb.dataset.sampleRevision = String(sampleRevision);
+      delete thumb.dataset.thumbnailError;
+      delete card.dataset.thumbnailUnavailable;
+      if (transparent) card.dataset.transparentLabel = t("透明结果");
+      else delete card.dataset.transparentLabel;
+      if (warningRevision === sampleRevision && byId("feedback").textContent === t(thumbnailWarning) &&
+          !document.querySelector('.trial-thumb[data-thumbnail-state="error"]')) feedback("");
+    }
+
+    function thumbnailRecord(card) {
+      const record = records.get(card);
       if (!record) return null;
       const recipe = record.type ? [newLayer(record.type)] : record.look.layers;
       const containsPerson = recipe.some(item => item.type === "mosh-remove-background");
@@ -10910,15 +10958,12 @@ window.TonepressMoshProfiles = {
         containsPerson && !record.stockAssigned ? personRevision : 0].join("/");
       if (record.signature !== signature) {
         record.signature = signature;
-        record.state = "waiting";
         record.attempts = 0;
-        image.dataset.thumbnailState = "waiting";
-        delete image.dataset.ready;
-        delete image.dataset.sampleRevision;
-        delete image.dataset.thumbnailError;
-        delete image.parentElement.dataset.thumbnailUnavailable;
+        setThumbnailState(card, "waiting");
+        delete card.firstElementChild.dataset.thumbnailError;
+        delete card.dataset.thumbnailUnavailable;
       }
-      return record.state === "waiting" ? {image, record, recipe, signature} : null;
+      return record.state === "waiting" ? {card, record, recipe, signature} : null;
     }
 
     function queueVisibleThumbnails() {
@@ -10929,22 +10974,23 @@ window.TonepressMoshProfiles = {
         const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
         if (right <= left || bottom <= top) continue;
         for (const card of container.children) {
-          if (card.hidden) continue;
+          if (card.hidden || records.get(card)?.stockAssigned) continue;
           const bounds = card.getBoundingClientRect();
           if (!bounds.width || !bounds.height || bounds.bottom < top - 64 || bounds.top > bottom + 64
               || bounds.right < left - 145 || bounds.left > right + 145) continue;
-          const job = thumbnailRecord(card.firstElementChild);
-          if (!job) continue;
           const onscreen = bounds.bottom > top && bounds.top < bottom && bounds.right > left && bounds.left < right;
-          (onscreen ? visible : nearby).push(job);
+          (onscreen ? visible : nearby).push(card);
         }
       }
-      thumbnailQueue = [...visible, ...nearby];
+      // Retain the visible cards first. Offscreen cards return their canvas and its pixel buffer to the pool.
+      const retained = new Set([...visible, ...nearby].slice(0, maxThumbSurfaces));
+      for (const card of displayedCanvases.keys()) if (!retained.has(card)) clearThumbnail(card);
+      thumbnailQueue = [...retained].map(thumbnailRecord).filter(Boolean);
       thumbnailsDirty = false;
     }
 
     function nextThumbnail() {
-      if (hasSample && !thumbFrame && !painting && (thumbnailsDirty || thumbnailQueue.length)) {
+      if (hasSample && !thumbFrame && (thumbnailsDirty || thumbnailQueue.length)) {
         thumbFrame = requestAnimationFrame(paintThumbnails);
       }
     }
@@ -10987,22 +11033,32 @@ window.TonepressMoshProfiles = {
       }
     }
 
-    async function thumbnailURL() {
-      if (typeof tile.toBlob === "function" && typeof URL.createObjectURL === "function") {
-        const blob = await new Promise(resolve => {
-          const timeout = setTimeout(() => resolve(null), 1000);
-          const done = result => { clearTimeout(timeout); resolve(result); };
-          try { tile.toBlob(done, "image/webp", .88); } catch { done(null); }
-        });
-        if (blob?.size) return URL.createObjectURL(blob);
+    function displayThumbnail(card, record, size, transparent) {
+      let canvas = displayedCanvases.get(card);
+      if (!canvas) {
+        canvas = freeCanvases.pop() || document.createElement("canvas");
+        displayedCanvases.set(card, canvas);
       }
-      const data = tile.toDataURL("image/png");
-      if (data === "data:,") throw new Error("The browser could not encode the thumbnail.");
-      return data;
+      try {
+        resizeThumb(canvas, size);
+        const context = canvas.getContext("2d");
+        if (!context) {
+          drawingSize = smallThumbSize;
+          throw new Error("The thumbnail display surface is unavailable.");
+        }
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(tile, 0, 0);
+      } catch (failure) {
+        releaseCanvas(card);
+        throw failure;
+      }
+      markVisual(canvas, record);
+      if (canvas.parentElement !== card) card.firstElementChild.replaceWith(canvas);
+      tagThumbnail(card, record, {transparent});
     }
 
     function currentThumbnail(job) {
-      return job.image.isConnected && job.ticket === job.record.ticket &&
+      return job.card.isConnected && job.ticket === job.record.ticket &&
         job.signature === job.record.signature && job.revision === sampleRevision;
     }
 
@@ -11013,132 +11069,80 @@ window.TonepressMoshProfiles = {
 
     function failThumbnail(job, error) {
       if (!currentThumbnail(job)) return;
-      const {image, record} = job;
-      clearTimeout(record.decodeTimer);
-      record.state = "error";
-      image.dataset.thumbnailState = "error";
-      image.dataset.thumbnailError = String(error.message || error);
-      delete image.dataset.ready;
-      delete image.dataset.sampleRevision;
+      const {card, record} = job;
+      setThumbnailState(card, "error");
+      card.firstElementChild.dataset.thumbnailError = String(error.message || error);
       if (++record.attempts === 1) {
         setTimeout(() => {
           if (!currentThumbnail(job) || record.state !== "error") return;
-          record.state = "waiting";
+          setThumbnailState(card, "waiting");
           watchThumbnails();
         }, 320);
       } else {
-        if (!image.complete || !image.naturalWidth) image.parentElement.dataset.thumbnailUnavailable = t("预览不可用");
+        if (!record.hasPixels) card.dataset.thumbnailUnavailable = t("预览不可用");
         warnThumbnail(record.type || record.look.id, error);
       }
-    }
-
-    function showThumbnail(job, url, {stock = false, transparent = false} = {}) {
-      const {image, record} = job;
-      const previousURL = record.url;
-      clearTimeout(record.decodeTimer);
-      record.url = url;
-      record.state = "loading";
-      image.dataset.thumbnailState = "loading";
-      image.onload = () => {
-        if (!currentThumbnail(job) || record.url !== url) return;
-        clearTimeout(record.decodeTimer);
-        if (!image.naturalWidth) {
-          image.onerror();
-          return;
-        }
-        record.state = "ready";
-        record.transparent = transparent;
-        image.dataset.thumbnailState = "ready";
-        image.dataset.thumbnailOrigin = stock ? "stock" : "source";
-        image.dataset.ready = "true";
-        image.dataset.sampleRevision = String(sampleRevision);
-        delete image.dataset.thumbnailError;
-        delete image.parentElement.dataset.thumbnailUnavailable;
-        if (transparent) image.parentElement.dataset.transparentLabel = t("透明结果");
-        else delete image.parentElement.dataset.transparentLabel;
-        if (warningRevision === sampleRevision && byId("feedback").textContent === t(thumbnailWarning) &&
-            !document.querySelector('.trial-thumb[data-thumbnail-state="error"]')) feedback("");
-      };
-      image.onerror = () => {
-        if (!currentThumbnail(job) || record.url !== url) return;
-        if (stock) {
-          image.removeAttribute("src");
-          record.stockAssigned = false;
-          record.failedStock = sampleRevision;
-          record.state = "waiting";
-          watchThumbnails();
-          return;
-        }
-        failThumbnail(job, new Error("The thumbnail image did not decode."));
-      };
-      if (!stock) {
-        image.loading = "eager";
-        record.decodeTimer = setTimeout(() => {
-          if (record.url === url && record.state === "loading") {
-            failThumbnail(job, new Error("The thumbnail image did not finish decoding."));
-          }
-        }, 1500);
-      }
-      image.src = url;
-      releaseURL(previousURL);
     }
 
     function showStockThumbnails() {
       if (!sourceImage?.stock || !window.TonepressStockThumbnails) return;
       for (const [index, card] of catalogCards.entries()) {
-        const image = card.firstElementChild;
         const url = window.TonepressStockThumbnails.get(card.dataset.effect, moshOnly);
-        if (!url) continue;
-        const record = records.get(image);
-        if (record.stockAssigned || record.failedStock === sampleRevision) continue;
-        if (record.state !== "waiting") clearThumbnail(image);
+        const record = records.get(card);
+        if (!url || record.stockAssigned || record.failedStock === sampleRevision) continue;
+        clearThumbnail(card);
         record.stockAssigned = true;
-        const job = thumbnailRecord(image);
-        if (!job) continue;
+        const job = thumbnailRecord(card);
         startThumbnail(job);
+        const image = document.createElement("img");
+        markVisual(image, record);
+        image.alt = "";
+        image.decoding = "async";
+        image.draggable = false;
         image.loading = index < 12 ? "eager" : "lazy";
-        showThumbnail(job, url, {stock: true,
-          transparent: Boolean(window.TonepressStockThumbnails.isTransparent?.(card.dataset.effect, moshOnly))});
+        [image.width, image.height] = thumbSize;
+        card.firstElementChild.replaceWith(image);
+        setThumbnailState(card, "loading");
+        image.onload = () => {
+          if (!currentThumbnail(job)) return;
+          tagThumbnail(card, record, {stock: true,
+            transparent: Boolean(window.TonepressStockThumbnails.isTransparent?.(record.type, moshOnly))});
+        };
+        image.onerror = () => {
+          if (!currentThumbnail(job)) return;
+          clearThumbnail(card);
+          record.failedStock = sampleRevision;
+          watchThumbnails();
+        };
+        image.src = url;
       }
       watchThumbnails();
     }
 
-    async function paintThumbnails() {
+    function paintThumbnails() {
       thumbFrame = 0;
-      if (!hasSample || painting) return;
+      if (!hasSample) return;
       if (thumbnailsDirty) queueVisibleThumbnails();
       const job = thumbnailQueue.shift();
       if (!job) return;
       startThumbnail(job);
-      const {image, record, recipe} = job;
-      painting = true;
-      record.state = "loading";
-      image.dataset.thumbnailState = "loading";
-      try {
-        let url, error, transparent;
-        // Release a failed surface before requesting a smaller one.
-        for (const size of drawingSize === thumbSize ? [thumbSize, smallThumbSize] : [smallThumbSize]) {
-          try {
-            transparent = makeThumbnail(recipe, size);
-            url = await thumbnailURL();
-            break;
-          } catch (failure) {
-            error = failure;
-            resetThumbnailPainter();
-          }
-        }
-        if (!url) throw error;
-        if (!currentThumbnail(job)) {
-          releaseURL(url);
+      const {card, record, recipe} = job;
+      setThumbnailState(card, "loading");
+      let error;
+      // Retry with the smaller backing buffer before giving up on this card.
+      for (const size of drawingSize === thumbSize ? [thumbSize, smallThumbSize] : [smallThumbSize]) {
+        try {
+          const transparent = makeThumbnail(recipe, size);
+          displayThumbnail(card, record, size, transparent);
+          nextThumbnail();
           return;
+        } catch (failure) {
+          error = failure;
+          resetThumbnailPainter();
         }
-        showThumbnail(job, url, {transparent});
-      } catch (error) {
-        failThumbnail(job, error);
-      } finally {
-        painting = false;
-        nextThumbnail();
       }
+      failThumbnail(job, error);
+      nextThumbnail();
     }
 
     function captureThumbnailSample(source, width, height, revision, attempt = 0) {
@@ -11518,7 +11522,7 @@ window.TonepressMoshProfiles = {
 
     function localizeCard(card, look) {
       const image = card.firstElementChild;
-      if (image?.dataset.ready==="true" && records.get(image)?.transparent) card.dataset.transparentLabel = t("透明结果");
+      if (image?.dataset.ready==="true" && records.get(card)?.transparent) card.dataset.transparentLabel = t("透明结果");
       if (card.dataset.thumbnailUnavailable) card.dataset.thumbnailUnavailable = t("预览不可用");
       const name = card.querySelector("strong");
       const sub = card.querySelector("small");
@@ -11541,7 +11545,7 @@ window.TonepressMoshProfiles = {
 
     function makeCard(option) {
       const card = button("", () => {
-        const record = records.get(image);
+        const record = records.get(card);
         if (!busy && record.state === "error") {
           record.attempts = 0;
           record.state = "waiting";
@@ -11549,28 +11553,24 @@ window.TonepressMoshProfiles = {
         }
         lock(option, card);
       });
-      const image = document.createElement("img");
-      image.className = "trial-thumb";
-      [image.width, image.height] = thumbSize;
-      image.alt = "";
-      image.decoding = "async";
-      image.draggable = false;
-      image.setAttribute("aria-hidden", "true");
-      image.dataset.thumbnailState = "waiting";
+      const placeholder = document.createElement("span");
+      const record = {placeholder, state:"waiting"};
+      placeholder.dataset.thumbnailState = "waiting";
       const caption = document.createElement("span");
       caption.className = "tile-caption";
       const name = document.createElement("strong");
       const sub = document.createElement("small");
       if (option.kind === "effect") {
-        card.dataset.effect = image.dataset.type = option.key;
-        records.set(image, {type: option.key, state:"waiting"});
+        card.dataset.effect = record.type = option.key;
       } else {
         const {look} = option;
-        card.dataset.template = image.dataset.look = look.id;
-        records.set(image, {look, state:"waiting"});
+        card.dataset.template = look.id;
+        record.look = look;
       }
       caption.append(name, sub);
-      card.append(image, caption);
+      records.set(card, record);
+      markVisual(placeholder, record);
+      card.append(placeholder, caption);
       localizeCard(card, option.look);
       attachTrialCard(card, option);
       return card;
@@ -11579,7 +11579,7 @@ window.TonepressMoshProfiles = {
     function drawRail() {
       lastCardState = undefined;
       const position = rail.scrollLeft;
-      for (const card of rail.children) clearThumbnail(card.firstElementChild);
+      for (const card of rail.children) clearThumbnail(card);
       rail.replaceChildren(...templates().map(look =>
         makeCard({kind: "template", key: look.id, look})));
       rail.scrollLeft = position;
@@ -11719,7 +11719,7 @@ window.TonepressMoshProfiles = {
     collectionButton.onclick=()=>{
       moshOnly = !moshOnly;
       catalog.dataset.mosh = String(moshOnly);
-      for (const card of catalogCards) clearThumbnail(card.firstElementChild);
+      for (const card of catalogCards) clearThumbnail(card);
       rebuildCategories();
       catalogCards.forEach(card => localizeCard(card));
       orderCatalog();
@@ -11951,7 +11951,11 @@ window.TonepressMoshProfiles = {
         if (!(width > 0 && height > 0)) return false;
         if (builtInPhoto && sourceImage?.source === source && sourceImage.stock && hasSample) return true;
         if (!sourceImage || sourceImage.source !== source || sourceImage.stock !== builtInPhoto) {
-          for (const card of [...catalogCards, ...rail.children]) clearThumbnail(card.firstElementChild);
+          for (const card of [...catalogCards, ...rail.children]) clearThumbnail(card);
+          // A local-file image can taint the capture and any canvases it touched. Clearing pixels
+          // does not reset that flag; resetting the backing store and renderer does.
+          sample.width = sample.width;
+          resetThumbnailPainter();
         }
         sourceImage = {source, stock: builtInPhoto};
         catalog.dataset.stockPhoto = String(builtInPhoto);

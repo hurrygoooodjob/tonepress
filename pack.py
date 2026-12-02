@@ -14,6 +14,7 @@ def encoded(path):
 
 def main():
     page = (APP / "index.html").read_text(encoding="utf-8")
+    page = re.sub(r'<script data-local-entry>.*?</script>\n', '', page, count=1, flags=re.S)
     def inline_style(tag):
         return "<style>\n" + (APP / tag[1]).read_text(encoding="utf-8") + "\n</style>"
 
